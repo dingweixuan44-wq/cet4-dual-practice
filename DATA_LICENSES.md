@@ -55,11 +55,11 @@ ECDICT 项目以 MIT 许可发布，其自述为「免费英汉词典数据库�
 | 分级（level） | 开源来源 | 规模（ECDICT 标签计） | 授权 | v1 处置 |
 | --- | --- | --- | --- | --- |
 | 小学 | ECDICT 无小学标签；qwerty-learner 词典库含 PEP 小学英语等词表 | — | qwerty-learner 项目为 GPL-3.0，其各词典数据来源逐个不同、授权不一 | **未核清**：只留格式与导入说明，不内置数据 |
-| 初中 | ECDICT `zk`（中考）标签 | 1603 词 | ECDICT 为 MIT | 可由 ECDICT 按标签生成词表包；仓库附 10 词示例包 `packs/example-junior.pack.json`（释义/音标出自 ECDICT，例句为本项目自写） |
-| 高中 | ECDICT `gk`（高考）标签 | 3677 词 | ECDICT 为 MIT | 可按标签生成，不默认内置全量 |
+| 初中 | ECDICT `zk`（中考）标签 | 1603 词 | ECDICT 为 MIT | **已随仓库提供**：`packs/junior.pack.json`（1603 词）；另附 10 词示例包 `packs/example-junior.pack.json`（释义/音标出自 ECDICT，例句为本项目自写） |
+| 高中 | ECDICT `gk`（高考）标签 | 3677 词 | ECDICT 为 MIT | **已随仓库提供**：`packs/senior.pack.json`（3677 词） |
 | 四级 | ECDICT `cet4` 标签 | 3849 词 | ECDICT 为 MIT | 已内置（见上表，例句除外） |
-| 六级 | ECDICT `cet6` 标签 | 5407 词 | ECDICT 为 MIT | 可按标签生成，不默认内置 |
-| 考研 | ECDICT `ky` 标签 | 4801 词 | ECDICT 为 MIT | 可按标签生成，不默认内置 |
+| 六级 | ECDICT `cet6` 标签 | 5407 词 | ECDICT 为 MIT | **已随仓库提供**：`packs/cet6.pack.json`（5407 词） |
+| 考研 | ECDICT `ky` 标签 | 4801 词 | ECDICT 为 MIT | **已随仓库提供**：`packs/kaoyan.pack.json`（4801 词） |
 | 专业（专四/专八） | ECDICT 无此标签；qwerty-learner 含专四/专八词典 | — | 其词典多由公开词汇表整理，授权未明 | **未核清**：只留格式与导入说明，不内置数据 |
 
 > 由 ECDICT 标签生成的词表包只含「选词 + 释义 + 音标」（均已核清）；

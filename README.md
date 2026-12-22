@@ -82,9 +82,13 @@ npm start
 ## 词表分级
 
 词表按学段分级管理：`小学 / 初中 / 高中 / 四级 / 六级 / 考研 / 专业`。
-内置词表为四级（3852 词）；导入其他学段的词表包后，前端「词表分级」
-处可勾选启用哪些分级——**新词只从已启用的分级里出，已学词的到期
-复习不受开关影响**。各分级在开源数据源中的可得性与授权状态见
+内置词表为四级（3852 词）；仓库另附四个由 ECDICT 标签生成的词表包：
+初中（1603 词，`packs/junior.pack.json`）、高中（3677 词，
+`packs/senior.pack.json`）、六级（5407 词，`packs/cet6.pack.json`）、
+考研（4801 词，`packs/kaoyan.pack.json`），用导入脚本装入即可启用。
+导入词表包后，前端「词表分级」处可勾选启用哪些分级——**新词只从
+已启用的分级里出，已学词的到期复习不受开关影响**。各分级在开源
+数据源中的可得性与授权状态见
 [`DATA_LICENSES.md`](DATA_LICENSES.md) 第二节。
 
 ## 配置表
@@ -148,7 +152,7 @@ npm start
 .
 ├── server.js                  # 独立后端（Express）：学习数据接口 + 词表包 + 静态托管
 ├── Dockerfile / docker-compose.local.yml / docker-compose.remote.yml
-├── packs/                     # 词表包格式说明 + 示例包（初中 10 词）
+├── packs/                     # 词表包格式说明 + 初中/高中/六级/考研包（ECDICT 生成）+ 初中示例包
 ├── scripts/import-pack.js     # 词表包导入脚本（校验 + 幂等导入）
 ├── public/
 │   ├── admin.html             # 登录页（AUTH_MODE=password 时用）
