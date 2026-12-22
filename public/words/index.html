@@ -116,6 +116,26 @@
               <span>个 / 天</span>
             </label>
           </div>
+
+          <div class="daily-size" id="voice-settings" role="group" aria-label="语音设置">
+            <span class="daily-size-label">语音</span>
+            <div class="size-chips" id="voice-chips">
+              <button type="button" class="size-chip" data-voice="on">开</button>
+              <button type="button" class="size-chip" data-voice="off">关</button>
+            </div>
+            <span class="daily-size-label">朗读时机</span>
+            <div class="size-chips" id="voice-when-chips">
+              <button type="button" class="size-chip" data-when="onStart">出题时</button>
+              <button type="button" class="size-chip" data-when="onAnswer">答完后</button>
+              <button type="button" class="size-chip" data-when="both">两次都读</button>
+            </div>
+            <span class="daily-size-label">遍数</span>
+            <div class="size-chips" id="voice-reps-chips">
+              <button type="button" class="size-chip" data-reps="1">1 遍</button>
+              <button type="button" class="size-chip" data-reps="2">2 遍</button>
+            </div>
+            <span class="daily-size-label" id="voice-legacy-note" hidden>当前是旧设置「仅答错时朗读」，点上方时机即可改</span>
+          </div>
         </div>
 
         <div class="hero-art" aria-hidden="true">

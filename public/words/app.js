@@ -654,7 +654,7 @@
       words: SEED.map((w) => mkWord(w[0], w[1], w[2], w[3], w[4], '四级')),
       stats: { total: 0, correct: 0, minutes: 0, days: {}, days30: {}, newByDay: {} },
       meta: { streak: 0, lastDay: '', best: 0, created: todayKey() },
-      settings: { mode: 'spell', dir: 'en2zh', size: 20, fx: true, tts: 'onStart' },
+      settings: { mode: 'spell', dir: 'en2zh', size: 20, fx: true, tts: 'onStart', voice: true, ttsReps: 1 },
       today: { date: '', ids: [] },
       deferred: [],
       pendingSync: [],
@@ -2079,7 +2079,7 @@
   function refreshSoundBtn() {
     const b = $('#big-sound');
     if (!b) return;
-    const blocked = pronGated() && sess.stage !== 1 && sess.stage !== 5 && !sess.revealed;
+    const blocked = !voiceOn() || (pronGated() && sess.stage !== 1 && sess.stage !== 5 && !sess.revealed);
     b.disabled = blocked;
     b.style.opacity = blocked ? '0.35' : '';
   }
@@ -2128,6 +2128,7 @@
   }
 
   async function speak(word, btn) {
+    if (!voiceOn()) return; // 语音总开关关：一切朗读（自动/手动/答错补读）在此统一静音
     const text = String(word || '').trim();
     if (!text) return;
     if (pronBlocked(text)) return;
@@ -2266,6 +2267,45 @@
     const cur = byId(sess.queue[sess.pos]);
     if (!cur || cur.en !== w.en) return;
     speak(w.en);
+  }
+
+  /* ---- 语音设置（主页「语音」组，存 db.settings） ----
+   * voice   总开关（缺省开）：关时 speak() 在入口统一静音——自动朗读、
+   *         手动点读、答错补读（speakWrong 靠 speak 的 seq 推进）全停，
+   *         喇叭按钮由 refreshSoundBtn 一并置灰。
+   * tts     朗读时机（旧字段沿用）：onStart 出题时 / onAnswer 答完后 /
+   *         both 两次都读；旧值 onWrong（仅答错时读英文+中文）保持原
+   *         语义不动，其调用点不经 ttsWhen 改写。
+   * ttsReps 自动朗读遍数（缺省 1，可选 2）：只作用于 speakAuto 的
+   *         自动路径；手动点读与关卡策略固定一遍。
+   * 老存档加载时 settings 以 defaultDb 为底 Object.assign 合并，
+   * 缺 voice/ttsReps 自动补缺省（开 / 1 遍），与旧行为一致。 */
+  function voiceOn() { return !db.settings || db.settings.voice !== false; }
+  function voiceReps() { return db.settings && db.settings.ttsReps === 2 ? 2 : 1; }
+  function ttsWhen(when) {
+    const m = (db.settings && db.settings.tts) || 'onStart';
+    if (when === 'onStart') return m === 'onStart' || m === 'both';
+    if (when === 'onAnswer') return m === 'onAnswer' || m === 'both';
+    return m === when;
+  }
+
+  /* 自动朗读专用：按遍数逐遍顺序播放。每遍都走 speak() 全链（含
+   * pronBlocked 门控复查），遍间等前一遍真正播完（waitAudioDone）
+   * 才起下一遍，绝不双声叠加；期间出现新的朗读（speakSeq 变化）
+   * 即作废后续遍。门控由调用点的 !pronGated() 前置判断 + speak()
+   * 内的 pronBlocked 双重把关：被压住时 speak 直接返回空 seq，
+   * 一遍都不会读出来。 */
+  async function speakAuto(word, btn) {
+    if (!voiceOn()) return;
+    let seq = await speak(word, btn);
+    if (!seq) return;
+    const reps = voiceReps();
+    for (let i = 1; i < reps; i++) {
+      await waitAudioDone(6000);
+      if (seq !== speakSeq) return;
+      seq = await speak(word, btn);
+      if (!seq) return;
+    }
   }
 
   /* ------------------------------------------------------------------ *
@@ -2425,6 +2465,7 @@
 
   function renderOverviewPlan(words, dueList, newList, wrongList) {
     try { syncDailySize(); } catch (e) {}
+    try { syncVoiceUI(); } catch (e) {}
     const doneToday = words.filter((w) => srsOf(w).last >= startOfToday()).length;
     const total = words.length;
     $('#plan-done').textContent = Math.min(doneToday, total);
@@ -3773,9 +3814,8 @@
     }
     // ★ 2026-10-19 phone-d：按设置决定"出现时是否自动发音"
     //   听音模式自己会播（2214 行），这里跳过，避免播两遍
-    const ttsMode = db.settings.tts || 'onStart';
-    if (ttsMode === 'onStart' && sess.mode !== 'listen' && sess.variant !== 'listenSpell' && !pronGated()) {
-      speak(w.en, $('#big-sound'));
+    if (ttsWhen('onStart') && sess.mode !== 'listen' && sess.variant !== 'listenSpell' && !pronGated()) {
+      speakAuto(w.en, $('#big-sound'));
     }
     // ★ 2026-12-05 用户定版：第 1 关题目出现时固定先播一遍英文读音
     //   （关卡策略，不看 tts 设置、不受发音门控影响；上面的设置逻辑对
@@ -5276,7 +5316,7 @@
         requeueSpaced(w.id);
         flash('fuzzy', '模糊不算过，隔几个词再测，明天再见', anchor);
       } else if (ok) {
-        if ((db.settings.tts || 'onStart') === 'onAnswer' && !pronGated()) speak(w.en);
+        if (ttsWhen('onAnswer') && !pronGated()) speakAuto(w.en);
         if (passDone) {
           delete sess.needRight[w.id];
           setCell(w.id, 2); // v63：第二遍对，满格过关
@@ -5351,7 +5391,7 @@
       m.due = Date.now() + Math.max(1, curDays / 2) * DAY;
       if ((sess.needRight[w.id] || 0) >= 1) setCell(w.id, 1);
       requeueSpaced(w.id);
-      if ((db.settings.tts || 'onStart') === 'onAnswer' && !pronGated()) speak(w.en);
+      if (ttsWhen('onAnswer') && !pronGated()) speakAuto(w.en);
       flash('fuzzy', '模糊不算过，隔几个词再测，明天再见', anchor);
       setTimeout(nextCard, sess._infoHold ? 1500 : 760);
     } else if (ok) {
@@ -5374,7 +5414,7 @@
       }
       setCell(w.id, cleared ? 2 : 1); // v60：首对 +1 格，过关补满 2 格
       // 答完就响（答对也响）
-      if ((db.settings.tts || 'onStart') === 'onAnswer' && !pronGated()) speak(w.en);
+      if (ttsWhen('onAnswer') && !pronGated()) speakAuto(w.en);
       flash('good', cleared ? '正确 ✦' : '正确 ✦ 第一遍对，隔几个词第二遍过关', anchor);
       Particles.burst(...centerOf(anchor), 'ok');
       setTimeout(nextCard, sess._infoHold ? 1500 : (cleared ? 430 : 760));
@@ -5767,6 +5807,41 @@
       if (e.key === 'Enter') { e.preventDefault(); setDailySize(sizeInputEl.value); sizeInputEl.blur(); }
     });
   }
+
+  /* ---- 语音设置（主页「语音」组） ---- */
+  function syncVoiceUI() {
+    const on = voiceOn();
+    $$('#voice-chips .size-chip').forEach((c) => c.classList.toggle('active', (c.dataset.voice === 'on') === on));
+    const when = (db.settings && db.settings.tts) || 'onStart';
+    $$('#voice-when-chips .size-chip').forEach((c) => c.classList.toggle('active', c.dataset.when === when));
+    $$('#voice-reps-chips .size-chip').forEach((c) => c.classList.toggle('active', Number(c.dataset.reps) === voiceReps()));
+    const note = $('#voice-legacy-note');
+    if (note) note.hidden = when !== 'onWrong';
+    // 语音关时时机/遍数两组置灰（仍可点选，先设好再开语音）
+    ['#voice-when-chips', '#voice-reps-chips'].forEach((sel) => {
+      const box = $(sel);
+      if (box) box.style.opacity = on ? '' : '0.45';
+    });
+  }
+  $$('#voice-chips .size-chip').forEach((c) => c.addEventListener('click', () => {
+    const on = c.dataset.voice === 'on';
+    if (voiceOn() !== on) { db.settings.voice = on; save(); }
+    syncVoiceUI();
+    try { refreshSoundBtn(); } catch (e) {}
+    toast(on ? '语音已开' : '语音已关：自动朗读与手动点读都静音');
+  }));
+  $$('#voice-when-chips .size-chip').forEach((c) => c.addEventListener('click', () => {
+    if (db.settings.tts !== c.dataset.when) { db.settings.tts = c.dataset.when; save(); }
+    syncVoiceUI();
+    toast({ onStart: '朗读时机：出题时读', onAnswer: '朗读时机：答完后读', both: '朗读时机：出题时和答完后都读' }[c.dataset.when] || '朗读时机已更新');
+  }));
+  $$('#voice-reps-chips .size-chip').forEach((c) => c.addEventListener('click', () => {
+    const r = Number(c.dataset.reps) === 2 ? 2 : 1;
+    if (voiceReps() !== r) { db.settings.ttsReps = r; save(); }
+    syncVoiceUI();
+    toast('自动朗读遍数：' + r + ' 遍');
+  }));
+  syncVoiceUI();
   $('#lib-study') && $('#lib-study').addEventListener('click', () => startSession(buildQueue()));
   $('#curve-study') && $('#curve-study').addEventListener('click', () => {
     const due = db.words.filter(isDueReview);
