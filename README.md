@@ -86,6 +86,10 @@ npm start
 初中（1603 词，`packs/junior.pack.json`）、高中（3677 词，
 `packs/senior.pack.json`）、六级（5407 词，`packs/cet6.pack.json`）、
 考研（4801 词，`packs/kaoyan.pack.json`），用导入脚本装入即可启用。
+另按**教材版本**提供小学与初中词表包（选词范围为各版本教材词汇名单，
+释义/音标仍出自 ECDICT）：译林版（小学 875 / 初中 1945）、人教版 PEP
+（762 / 2436）、外研版（979 / 1948）、北师大版（782 / 2227）、沪教版·
+牛津上海版（579 / 1635），共 10 个包（`packs/<版本>-<学段>.pack.json`）。
 导入词表包后，前端「词表分级」处可勾选启用哪些分级——**新词只从
 已启用的分级里出，已学词的到期复习不受开关影响**。各分级在开源
 数据源中的可得性与授权状态见
@@ -152,7 +156,7 @@ npm start
 .
 ├── server.js                  # 独立后端（Express）：学习数据接口 + 词表包 + 静态托管
 ├── Dockerfile / docker-compose.local.yml / docker-compose.remote.yml
-├── packs/                     # 词表包格式说明 + 初中/高中/六级/考研包（ECDICT 生成）+ 初中示例包
+├── packs/                     # 词表包格式说明 + 考纲包（ECDICT 生成）+ 五个教材版本的小学/初中包 + 初中示例包
 ├── scripts/import-pack.js     # 词表包导入脚本（校验 + 幂等导入）
 ├── public/
 │   ├── admin.html             # 登录页（AUTH_MODE=password 时用）

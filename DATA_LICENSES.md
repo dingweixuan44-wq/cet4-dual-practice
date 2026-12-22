@@ -54,8 +54,8 @@ ECDICT 项目以 MIT 许可发布，其自述为「免费英汉词典数据库�
 
 | 分级（level） | 开源来源 | 规模（ECDICT 标签计） | 授权 | v1 处置 |
 | --- | --- | --- | --- | --- |
-| 小学 | ECDICT 无小学标签；qwerty-learner 词典库含 PEP 小学英语等词表 | — | qwerty-learner 项目为 GPL-3.0，其各词典数据来源逐个不同、授权不一 | **未核清**：只留格式与导入说明，不内置数据 |
-| 初中 | ECDICT `zk`（中考）标签 | 1603 词 | ECDICT 为 MIT | **已随仓库提供**：`packs/junior.pack.json`（1603 词）；另附 10 词示例包 `packs/example-junior.pack.json`（释义/音标出自 ECDICT，例句为本项目自写） |
+| 小学 | 各教材版本词汇名单（译林 / 人教 PEP / 外研 / 北师大 / 沪教·牛津上海，见下方教材版本包表）+ ECDICT 填充释义/音标 | 579–979 词/包 | 名单为事实性选词范围；释义/音标出自 ECDICT（MIT） | **已随仓库提供**：5 个教材版本包（见下方教材版本包表） |
+| 初中 | ECDICT `zk`（中考）标签；另有各教材版本包（见下方教材版本包表） | 1603 词（考纲包） | ECDICT 为 MIT | **已随仓库提供**：`packs/junior.pack.json`（1603 词）；另附 10 词示例包 `packs/example-junior.pack.json`（释义/音标出自 ECDICT，例句为本项目自写）；教材版本包 5 个见下表 |
 | 高中 | ECDICT `gk`（高考）标签 | 3677 词 | ECDICT 为 MIT | **已随仓库提供**：`packs/senior.pack.json`（3677 词） |
 | 四级 | ECDICT `cet4` 标签 | 3849 词 | ECDICT 为 MIT | 已内置（见上表，例句除外） |
 | 六级 | ECDICT `cet6` 标签 | 5407 词 | ECDICT 为 MIT | **已随仓库提供**：`packs/cet6.pack.json`（5407 词） |
@@ -65,3 +65,24 @@ ECDICT 项目以 MIT 许可发布，其自述为「免费英汉词典数据库�
 > 由 ECDICT 标签生成的词表包只含「选词 + 释义 + 音标」（均已核清）；
 > 例句与联想画面不在 ECDICT 数据范围内，生成包时这两字段留空，
 > 前端会自动以无例句/无钩子形态呈现，不影响练习流程。
+
+### 教材版本词表包（小学 / 初中）
+
+选词逻辑与考纲包不同：**选词范围 = 某个教材版本各册教材的词汇名单**
+（属事实性名单），释义与音标仍一律取 ECDICT（MIT）匹配填充，名单中
+在 ECDICT 里匹配不到的条目（多为对话句、短语搭配与句型框架）直接剔除，
+不抄教材印刷的释义文本、不用名单自带的释义。名单本身由民间开源项目
+按教材逐册整理汇编（非出版社官方数据），逐包来源如下：
+
+| 包文件 | 学段 | 选词范围 | 名单来源 | 词数 |
+| --- | --- | --- | --- | --- |
+| `packs/yilin-primary.pack.json` | 小学 | 译林版小学英语（三年级起点）全 8 册（3A–6A 为 2024 新课标版，5B/6B 为经典版） | GitHub 开源项目 oraguinal9/meow-english-island 整理汇编 | 875 |
+| `packs/yilin-junior.pack.json` | 初中 | 译林版初中英语（牛津译林版）全 6 册（7A–9A 为 2024 新课标版，9B 为经典版） | 同上 | 1945 |
+| `packs/pep-primary.pack.json` | 小学 | 人教版小学英语（三年级起点）全 8 册 | GitHub 开源资料库 lilinji/English 汇编整理 | 762 |
+| `packs/pep-junior.pack.json` | 初中 | 人教版初中英语（Go for it!）全 5 册（七上/七下/八上/八下/九年级全册） | 同上 | 2436 |
+| `packs/waiyan-primary.pack.json` | 小学 | 外研版小学英语《英语》（新标准）三年级起点全 8 册 | 同上 | 979 |
+| `packs/waiyan-junior.pack.json` | 初中 | 外研版初中英语《英语》（新标准）全 6 册 | 同上 | 1948 |
+| `packs/beishi-primary.pack.json` | 小学 | 北师大版小学英语（一年级起点）全 12 册 | 同上 | 782 |
+| `packs/beishi-junior.pack.json` | 初中 | 北师大版初中英语全 5 册（七上/七下/八上/八下/九年级全一册） | 同上 | 2227 |
+| `packs/hujiao-primary.pack.json` | 小学 | 沪教版小学英语（牛津上海版，五四制小学一年级至五年级）全 10 册 | 同上 | 579 |
+| `packs/hujiao-junior.pack.json` | 初中 | 沪教版初中英语（牛津上海版，五四制六年级至九年级）全 8 册 | 同上 | 1635 |
