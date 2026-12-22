@@ -1,0 +1,16 @@
+# 本机模板：免登录，仅本机可达。
+# 容器内绑 0.0.0.0，但宿主机只把端口发布到 127.0.0.1——外部网络访问不到，
+# 因此显式设置 ALLOW_OPEN_BIND=1 通过启动自检（见 server.js 自检规则 1）。
+services:
+  words:
+    build: .
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      AUTH_MODE: "off"
+      HOST: "0.0.0.0"
+      ALLOW_OPEN_BIND: "1"
+    volumes:
+      - words-data:/app/data
+volumes:
+  words-data:

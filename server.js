@@ -1,12 +1,16 @@
 /**
- * 词间背词 · 独立后端服务
+ * 四级双练 · 独立后端服务
  * ============================================================
- * 只负责单词学习相关的接口（从个人站后端中抽出、去个人化）：
+ * 只负责单词学习相关的接口：
  *
- *   账号（仅当 REQUIRE_LOGIN=true 时启用）：
+ *   账号（仅当 AUTH_MODE=password 时启用；AUTH_MODE=off 时接口直通）：
  *     POST /api/admin/login          密码登录（密码读环境变量 ADMIN_PASSWORD）
  *     POST /api/admin/logout         退出
  *     GET  /api/admin/me             查询登录状态
+ *
+ *   词表包：
+ *     GET  /api/study/packs          已导入的词表包清单（含内置四级包）
+ *     GET  /api/study/packs/:id      某个词表包的全部词条
  *
  *   学习数据：
  *     GET  /api/study/progress       读取进度快照（+ 最慢词 Top10）
@@ -48,9 +52,25 @@ try {
 
 const PORT = Number(process.env.PORT) || 3000;
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
-// 登录关卡：默认关闭（接口直接可用）；部署者设 REQUIRE_LOGIN=true 开启。
-const REQUIRE_LOGIN = /^(1|true|yes)$/i.test(process.env.REQUIRE_LOGIN || '');
+// 登录关卡（显式开关，不做自动判断）：
+//   AUTH_MODE=off      接口直通（默认，仅适合本机/可信内网）
+//   AUTH_MODE=password 必须先在 /admin.html 用 ADMIN_PASSWORD 登录
+// 兼容旧变量：未设 AUTH_MODE 时，REQUIRE_LOGIN=true 等价于 password。
+const AUTH_MODE = (() => {
+  const v = String(process.env.AUTH_MODE || '').toLowerCase();
+  if (v === 'off' || v === 'password') return v;
+  return /^(1|true|yes)$/i.test(process.env.REQUIRE_LOGIN || '') ? 'password' : 'off';
+})();
+const REQUIRE_LOGIN = AUTH_MODE === 'password';
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
+// 监听地址：默认只绑回环（127.0.0.1）。容器内需绑 0.0.0.0 时显式设置。
+const HOST = process.env.HOST || '127.0.0.1';
+// 明确知晓风险时才允许「关登录 + 非回环绑定」（如 Docker 本地模板：
+// 容器内绑 0.0.0.0、但宿主机只把端口发布到 127.0.0.1）。
+const ALLOW_OPEN_BIND = /^(1|true|yes)$/i.test(process.env.ALLOW_OPEN_BIND || '');
+// 本地用户 ID：本应用是单用户自托管，两种登录模式共用同一个本地用户
+// 身份与同一份数据，切换模式不会「丢数据」。
+const LOCAL_USER_ID = 'local';
 const IP_HASH_SALT = process.env.IP_HASH_SALT || 'words-app-salt';
 // 造句批改（可选）：DeepSeek 官方 API，任何 OpenAI 兼容端点也可（改 BASE_URL）。
 const DEEPSEEK_API_KEY = process.env.DEEPSEEK_API_KEY || '';
@@ -67,6 +87,9 @@ const TIMING_FILE = path.join(PROGRESS_DIR, 'words-timing.json');
 const HOOK_REQUESTS_FILE = path.join(PROGRESS_DIR, 'hook-requests.json');
 const WORD_NOTES_FILE = path.join(PROGRESS_DIR, 'word-notes.json');
 const TOTAL_WORDS = 3852;
+// 词表包目录：DATA_DIR/packs/<id>.json，由 scripts/import-pack.js 写入。
+const PACKS_DIR = path.join(DATA_DIR, 'packs');
+const PACK_LEVELS = ['小学', '初中', '高中', '四级', '六级', '考研', '专业'];
 
 // ============================================================
 // ② 工具函数
@@ -78,7 +101,7 @@ function hashIp(ip) {
 }
 
 // ============================================================
-// ③ 登录关卡（REQUIRE_LOGIN=true 时才生效）
+// ③ 登录关卡（AUTH_MODE=password 时才生效）
 //    会话存在内存里（重启服务会掉线，个人使用够用）
 // ============================================================
 const sessions = new Map();   // token -> 过期时间戳
@@ -126,7 +149,7 @@ app.get('/', (req, res) => res.redirect('/words/'));
 
 // ---- 登录 / 退出 / 登录状态 ----
 app.post('/api/admin/login', (req, res) => {
-  if (!REQUIRE_LOGIN) return res.json({ ok: true, loginRequired: false });
+  if (!REQUIRE_LOGIN) return res.json({ ok: true, loginRequired: false, user: LOCAL_USER_ID });
   if (!ADMIN_PASSWORD) {
     return res.status(500).json({ error: '服务器未设置 ADMIN_PASSWORD' });
   }
@@ -166,7 +189,7 @@ app.post('/api/admin/login', (req, res) => {
   sessions.set(token, Date.now() + SESSION_HOURS * 3600 * 1000);
   res.setHeader('Set-Cookie',
     `admin_token=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION_HOURS * 3600}`);
-  res.json({ ok: true });
+  res.json({ ok: true, user: LOCAL_USER_ID });
 });
 
 app.post('/api/admin/logout', (req, res) => {
@@ -178,9 +201,9 @@ app.post('/api/admin/logout', (req, res) => {
 });
 
 app.get('/api/admin/me', (req, res) => {
-  if (!REQUIRE_LOGIN) return res.json({ ok: true, loggedIn: true, loginRequired: false });
+  if (!REQUIRE_LOGIN) return res.json({ ok: true, loggedIn: true, loginRequired: false, user: LOCAL_USER_ID });
   if (!sessionValid(req)) return res.status(401).json({ error: '未登录或已过期' });
-  res.json({ ok: true, loggedIn: true, loginRequired: true });
+  res.json({ ok: true, loggedIn: true, loginRequired: true, user: LOCAL_USER_ID });
 });
 
 // ============================================================
@@ -735,15 +758,82 @@ app.post('/api/study/assoc', requireAdmin, (req, res) => {
 });
 
 // ============================================================
-// ⑫ 兜底 + 启动
+// ⑫ 词表包：可插拔分级词表（格式见 packs/README.md）
+//   包文件由 scripts/import-pack.js 校验后写入 DATA_DIR/packs/。
+//   这里只负责列出与下发；词条内容与学习进度是两套数据，
+//   重新导入词表包永远不会覆盖进度。
+// ============================================================
+function loadPackFile(id) {
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(id)) return null;
+  try {
+    const p = JSON.parse(fs.readFileSync(path.join(PACKS_DIR, id + '.json'), 'utf8'));
+    if (p && PACK_LEVELS.includes(p.level) && Array.isArray(p.words)) return p;
+  } catch (e) {}
+  return null;
+}
+function listPacks() {
+  const out = [{
+    id: 'builtin-cet4', level: '四级', name: 'CET-4 内置词表', version: 1,
+    count: TOTAL_WORDS, builtin: true,
+    source: '选词/释义/音标底本为 ECDICT（MIT），见 DATA_LICENSES.md'
+  }];
+  let names = [];
+  try { names = fs.readdirSync(PACKS_DIR).filter((n) => n.endsWith('.json')); } catch (e) {}
+  for (const n of names) {
+    const p = loadPackFile(n.slice(0, -5));
+    if (p) out.push({
+      id: p.id, level: p.level, name: p.name || p.id,
+      version: p.version || 1, count: p.words.length, builtin: false,
+      source: p.source || '', license: p.license || ''
+    });
+  }
+  return out;
+}
+app.get('/api/study/packs', requireAdmin, (req, res) => {
+  res.json({ ok: true, packs: listPacks() });
+});
+app.get('/api/study/packs/:id', requireAdmin, (req, res) => {
+  const p = loadPackFile(String(req.params.id || ''));
+  if (!p) return res.status(404).json({ ok: false, error: '词表包不存在' });
+  res.json({
+    ok: true, id: p.id, level: p.level, name: p.name || p.id, version: p.version || 1,
+    words: p.words.filter((w) => w && typeof w.en === 'string' && typeof w.zh === 'string')
+      .map((w) => ({
+        en: w.en, zh: w.zh,
+        phonetic: typeof w.phonetic === 'string' ? w.phonetic : '',
+        sentences: Array.isArray(w.sentences) ? w.sentences : [],
+        hook: typeof w.hook === 'string' ? w.hook : ''
+      }))
+  });
+});
+
+// ============================================================
+// ⑬ 兜底 + 启动（含启动自检）
 // ============================================================
 app.use('/api', (req, res) => {
   res.status(404).json({ error: '接口不存在', path: req.originalUrl });
 });
 
-app.listen(PORT, () => {
-  console.log(`词间背词后端已启动：http://localhost:${PORT}/words/`);
-  console.log(`登录关卡 REQUIRE_LOGIN=${REQUIRE_LOGIN ? '开' : '关（默认）'}${REQUIRE_LOGIN ? (ADMIN_PASSWORD ? '，ADMIN_PASSWORD 已配置' : '，【警告】未配置 ADMIN_PASSWORD，登录将不可用') : ''}`);
+// ---- 启动自检：不满足安全前提就明确报错、拒绝启动，不猜、不将就 ----
+// 规则 1：AUTH_MODE=off 且绑定非回环地址 = 学习数据对网络裸奔，拒绝启动。
+//   唯一例外：显式设置 ALLOW_OPEN_BIND=1（如 Docker 本地模板——容器内
+//   绑 0.0.0.0，但宿主机只把端口发布到 127.0.0.1）。
+// 规则 2：AUTH_MODE=password 但没配 ADMIN_PASSWORD = 关卡形同虚设，拒绝启动。
+const LOOPBACK_HOSTS = ['127.0.0.1', 'localhost', '::1', '[::1]'];
+if (AUTH_MODE === 'off' && !LOOPBACK_HOSTS.includes(HOST) && !ALLOW_OPEN_BIND) {
+  console.error('【启动自检失败】AUTH_MODE=off（无登录关卡）时不允许绑定非回环地址 ' + HOST + '，否则学习数据将无保护地暴露在网络上。');
+  console.error('请选择其一：① 把 HOST 改回 127.0.0.1（本机使用）；② 设 AUTH_MODE=password 并配置 ADMIN_PASSWORD（远程部署）；③ 确认端口只发布到本机（如 Docker 本地模板）时显式设置 ALLOW_OPEN_BIND=1。');
+  process.exit(1);
+}
+if (AUTH_MODE === 'password' && !ADMIN_PASSWORD) {
+  console.error('【启动自检失败】AUTH_MODE=password 但未配置 ADMIN_PASSWORD，登录关卡无法工作。');
+  console.error('请在环境变量或 .env 中设置 ADMIN_PASSWORD，或改用 AUTH_MODE=off（仅本机）。');
+  process.exit(1);
+}
+
+app.listen(PORT, HOST, () => {
+  console.log(`四级双练后端已启动：http://${HOST}:${PORT}/words/`);
+  console.log(`登录关卡 AUTH_MODE=${AUTH_MODE}${AUTH_MODE === 'password' ? '（密码登录，ADMIN_PASSWORD 已配置）' : '（关：接口直通' + (ALLOW_OPEN_BIND && !LOOPBACK_HOSTS.includes(HOST) ? '，已显式 ALLOW_OPEN_BIND' : '') + '）'}`);
   console.log(`造句 AI 批改：${DEEPSEEK_API_KEY ? '已配置' : '未配置 DEEPSEEK_API_KEY（该功能停用，前端自动自评）'}`);
   console.log(`Notion 日志同步：${NOTION_TOKEN && NOTION_DATABASE_ID ? '已配置' : '未配置（跳过）'}`);
   console.log(`数据目录：${PROGRESS_DIR}`);

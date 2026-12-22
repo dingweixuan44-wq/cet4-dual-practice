@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>管理员登录 · 词间背词</title>
+<title>管理员登录 · 四级双练</title>
 <style>
   body { font-family: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background:#f4f6fb; color:#17203a; display:flex; align-items:center; justify-content:center; min-height:100vh; margin:0; }
   .card { background:#fff; border-radius:18px; box-shadow:0 18px 50px rgba(10,15,40,.12); padding:28px; width:min(92vw, 360px); }
@@ -20,7 +20,7 @@
 <body>
 <div class="card">
   <h1>管理员登录</h1>
-  <p>本部署开启了登录关卡（REQUIRE_LOGIN）。登录后，背词页才能把进度同步到本后端。未开启关卡的部署不需要此页。</p>
+  <p>本部署开启了登录关卡（AUTH_MODE=password）。登录后，背词页才能把进度同步到本后端。未开启关卡的部署不需要此页。</p>
   <form id="f">
     <input id="pw" type="password" placeholder="管理员密码" autocomplete="current-password" required>
     <button id="btn" type="submit">登录</button>

@@ -641,8 +641,8 @@
       .slice(0, 2).map((p) => [p[0].trim(), p[1].trim()]);
   }
 
-  function mkWord(en, zh, phonetic, sentences, hook) {
-    const w = { id: uid(), en: String(en).trim(), zh: String(zh || '待补充释义').trim(), phonetic: phonetic || '', srs: blankSrs() };
+  function mkWord(en, zh, phonetic, sentences, hook, level) {
+    const w = { id: uid(), en: String(en).trim(), zh: String(zh || '待补充释义').trim(), phonetic: phonetic || '', srs: blankSrs(), level: level || '四级' };
     const cs = cleanSentences(sentences);
     if (cs.length) w.sentences = cs;
     if (typeof hook === 'string' && hook.trim()) w.hook = hook.trim();
@@ -651,7 +651,7 @@
 
   function defaultDb() {
     return {
-      words: SEED.map((w) => mkWord(w[0], w[1], w[2], w[3], w[4])),
+      words: SEED.map((w) => mkWord(w[0], w[1], w[2], w[3], w[4], '四级')),
       stats: { total: 0, correct: 0, minutes: 0, days: {}, days30: {}, newByDay: {} },
       meta: { streak: 0, lastDay: '', best: 0, created: todayKey() },
       settings: { mode: 'spell', dir: 'en2zh', size: 20, fx: true, tts: 'onStart' },
@@ -802,6 +802,7 @@
           const cs = cleanSentences(w.sentences);
           if (cs.length) nw.sentences = cs;
           if (typeof w.hook === 'string' && w.hook.trim()) nw.hook = w.hook.trim();
+          if (typeof w.level === 'string' && w.level) nw.level = w.level;
           return nw;
         });
     }
@@ -889,6 +890,79 @@
       });
       if (added || updated) { try { localStorage.setItem(STORE, JSON.stringify(db)); } catch (e) {} }
     } catch (e) {}
+  })();
+
+  /* ------------------------------------------------------------------ *
+   * 词表分级（可插拔词表包）：内置词表为「四级」；其余分级由服务端
+   * 词表包提供（GET /api/study/packs，导入方式见仓库 packs/README.md）。
+   * 新词只从已启用的分级里出；已学词的到期复习不受分级开关影响
+   * （学过的词永远能复习）。启用状态存 localStorage(wordsLevelsV1)。
+   * ------------------------------------------------------------------ */
+  const LEVELS_KEY = 'wordsLevelsV1';
+  const LEVEL_ORDER = ['小学', '初中', '高中', '四级', '六级', '考研', '专业'];
+  function levelOf(w) { return (w && w.level) || '四级'; }
+  function disabledLevels() {
+    try { const d = JSON.parse(localStorage.getItem(LEVELS_KEY) || '{}'); return Array.isArray(d.disabled) ? d.disabled : []; }
+    catch (e) { return []; }
+  }
+  function levelOk(w) { return disabledLevels().indexOf(levelOf(w)) < 0; }
+  function setLevelEnabled(level, on) {
+    const dis = new Set(disabledLevels());
+    if (on) dis.delete(level); else dis.add(level);
+    try { localStorage.setItem(LEVELS_KEY, JSON.stringify({ disabled: Array.from(dis) })); } catch (e) {}
+  }
+  function levelsPresent() {
+    const counts = {};
+    db.words.forEach((w) => { const lv = levelOf(w); counts[lv] = (counts[lv] || 0) + 1; });
+    return counts;
+  }
+  function renderLevelFilter() {
+    const box = document.getElementById('level-filter');
+    if (!box) return;
+    const counts = levelsPresent();
+    const levels = Object.keys(counts).sort((a, b) => LEVEL_ORDER.indexOf(a) - LEVEL_ORDER.indexOf(b));
+    if (!levels.length) { box.innerHTML = ''; return; }
+    const dis = new Set(disabledLevels());
+    box.innerHTML = '<span class="daily-size-label">词表分级（新词范围）</span>' + levels.map((lv) =>
+      '<label class="level-chip"><input type="checkbox" data-level="' + lv + '"' + (dis.has(lv) ? '' : ' checked') + '> ' + lv + ' · ' + counts[lv] + ' 词</label>'
+    ).join('');
+    box.querySelectorAll('input[data-level]').forEach((inp) => {
+      inp.addEventListener('change', () => {
+        setLevelEnabled(inp.getAttribute('data-level'), inp.checked);
+        toast('新词范围已更新：只从已勾选分级出新词（已学词复习不受影响）');
+      });
+    });
+  }
+  // 拉取服务端词表包并合并进词库（与 mergeSeed 同逻辑：只补缺词，不动进度）
+  (function mergePacks() {
+    try {
+      fetch('/api/study/packs', { credentials: 'same-origin' })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((j) => {
+          if (!j || !Array.isArray(j.packs)) return null;
+          const files = j.packs.filter((p) => p && !p.builtin && p.id);
+          return Promise.all(files.map((p) => fetch('/api/study/packs/' + encodeURIComponent(p.id), { credentials: 'same-origin' })
+            .then((r) => (r.ok ? r.json() : null)).catch(() => null)));
+        })
+        .then((packs) => {
+          if (!packs) { renderLevelFilter(); return; }
+          const byKey = new Map(db.words.map((w) => [String(w.en || '').toLowerCase().trim(), w]));
+          const deleted = new Set(db.deletedSeeds || []);
+          let added = 0;
+          packs.forEach((p) => {
+            if (!p || !Array.isArray(p.words)) return;
+            p.words.forEach((w) => {
+              const k = String(w.en || '').toLowerCase().trim();
+              if (!k || byKey.has(k) || deleted.has(k)) return;
+              const nw = mkWord(w.en, w.zh, w.phonetic, w.sentences, w.hook, p.level);
+              db.words.push(nw); byKey.set(k, nw); added++;
+            });
+          });
+          if (added) save();
+          renderLevelFilter();
+        })
+        .catch(() => { renderLevelFilter(); });
+    } catch (e) { renderLevelFilter(); }
   })();
   // ★ v24：老存档默认模式若是 choice，迁移为 spell（选择只热身不过关）
   if (db.settings && db.settings.mode === 'choice') db.settings.mode = 'spell';
@@ -1194,7 +1268,7 @@
       return gi != null && dayIso.used.has(gi) && !dayIso.touched.has(w.en);
     };
     const due = rest.filter(isDueReview);
-    const fresh = freqSort(rest.filter(isNew).filter((w) => !dayBlocked(w))).slice(0, newWordsToday()); // v66 高频序+门控
+    const fresh = freqSort(rest.filter(isNew).filter(levelOk).filter((w) => !dayBlocked(w))).slice(0, newWordsToday()); // v66 高频序+门控；分级过滤只拦新词
     const other = rest.filter((w) => !isDueReview(w) && !isNew(w));
     // v56 修复（Claude 审查 Finding 1d）：due 里优先放非重置词，重置词最多 1 个——
     // 原代码先切前 15 个到期词再过滤重置词，非重置到期词会被重置词挤出。
@@ -5640,7 +5714,7 @@
     else startSession(buildQueue());
   });
   $('#plan-new') && $('#plan-new').addEventListener('click', () => {
-    const fresh = db.words.filter(isNew);
+    const fresh = db.words.filter(isNew).filter(levelOk);
     if (!fresh.length) return toast('新词都学过了，去「智能复习」巩固一下吧');
     startSession(fresh.slice(0, db.settings.size), 'spell', 'zh2en');
   });
@@ -5703,7 +5777,7 @@
   /** 到期复习词优先，不足则补新词，最后兜底全部 */
   function buildQueue() {
     const due = db.words.filter(isDueReview);
-    const fresh = db.words.filter(isNew);
+    const fresh = db.words.filter(isNew).filter(levelOk);
     if (due.length) return due.concat(fresh.slice(0, Math.max(0, db.settings.size - due.length)));
     if (fresh.length) return fresh.slice(0, db.settings.size);
     return db.words;
@@ -5719,7 +5793,7 @@
    *  这里按固定计划取到期全部 + 30 个新词。 */
   function buildFlowQueue() {
     const due = db.words.filter(isDueReview);
-    const fresh = db.words.filter(isNew);
+    const fresh = db.words.filter(isNew).filter(levelOk);
     return due.concat(freqSort(fresh).slice(0, newWordsToday())); // v66
   }
 

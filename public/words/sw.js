@@ -1,4 +1,4 @@
-// 词间背词 PWA service worker — v73
+// 四级双练 PWA service worker — v73
 // 策略：/api/* 永远只走网络（不拦截）；页面导航 stale-while-revalidate：
 // 先秒开缓存首页，后台抓新版更新缓存；带版本号的静态资源（app.js?v= / styles.css?v=）
 // 缓存优先；其余 /words/ 静态文件按需缓存优先。

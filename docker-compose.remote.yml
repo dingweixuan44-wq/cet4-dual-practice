@@ -1,0 +1,16 @@
+# 远程模板：密码登录，端口对网络开放（请配合 HTTPS 反向代理使用）。
+# 启动前必须在 shell 或同目录 .env 中设置 ADMIN_PASSWORD；
+# 未设置时 Compose 会直接报错拒绝启动，服务自身的启动自检也会拒绝。
+services:
+  words:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      AUTH_MODE: "password"
+      HOST: "0.0.0.0"
+      ADMIN_PASSWORD: "${ADMIN_PASSWORD:?未设置 ADMIN_PASSWORD，远程模板拒绝启动}"
+    volumes:
+      - words-data:/app/data
+volumes:
+  words-data:
