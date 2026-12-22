@@ -1,0 +1,17 @@
+{
+  "name": "词间 · 智能背词",
+  "short_name": "词间背词",
+  "description": "离线可用的双向背词工具：选择、拼写、听音、闪卡四种模式，间隔重复与记忆曲线。",
+  "lang": "zh-CN",
+  "start_url": "/words/",
+  "scope": "/words/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f4f6fb",
+  "theme_color": "#6b71ee",
+  "icons": [
+    { "src": "/words/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/words/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/words/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

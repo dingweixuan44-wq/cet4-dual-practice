@@ -1,0 +1,14 @@
+# 依赖
+node_modules/
+
+# 配置（含密码/密钥，绝不提交）
+.env
+
+# 学习数据（个人进度，绝不提交；仓库里只有 data/examples/ 的空示例）
+data/*
+!data/examples/
+!data/examples/**
+
+# 杂项
+*.log
+.DS_Store

@@ -1,0 +1,1 @@
+{"dependencies":{"express":"^4.19.2"},"description":"词间背词：3852 词双轨（认脸/拼写）+ 间隔重复的 CET-4 背词 Web 应用（PWA，前端 + 独立后端）","engines":{"node":">=18"},"license":"MIT","main":"server.js","name":"words-study-app","scripts":{"start":"node server.js"},"type":"commonjs","version":"1.0.0"}

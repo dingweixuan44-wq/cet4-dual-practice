@@ -1,0 +1,855 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<meta name="color-scheme" content="light" />
+<meta name="theme-color" content="#f4f6fb" />
+<title>词间 · 智能背词</title>
+<meta name="description" content="离线可用的双向背词工具：选择、拼写、听音、闪卡四种模式，间隔重复与记忆曲线。" />
+<link rel="stylesheet" href="styles.css?v=65" />
+<link rel="manifest" href="manifest.webmanifest" />
+<link rel="apple-touch-icon" href="icons/icon-192.png" />
+</head>
+<body>
+
+<canvas id="bg-canvas" aria-hidden="true"></canvas>
+<canvas id="fx-canvas" aria-hidden="true"></canvas>
+
+<div class="app-shell">
+  <aside class="sidebar">
+    <div class="brand">
+      <span class="brand-mark">词</span>
+      <span class="brand-text">词间<small>WORDSPACE</small></span>
+    </div>
+
+    <nav class="main-nav" aria-label="主导航">
+      <button class="nav-item active" data-view="overview">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
+        <span>今日学习</span>
+      </button>
+      <button class="nav-item" data-view="library">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4.5A1.5 1.5 0 0 1 5.5 3H19v18H5.5A1.5 1.5 0 0 1 4 19.5zM8 3v18"/></svg>
+        <span>我的词库</span><b class="nav-count" id="nav-count">0</b>
+      </button>
+      <button class="nav-item" data-view="today">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+        <span>今日词表</span><b class="nav-count" id="nav-today-count">0</b>
+      </button>
+      <button class="nav-item" data-view="stats">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10m5 10V4m5 16v-7m5 7V7"/></svg>
+        <span>学习数据</span>
+      </button>
+    </nav>
+
+    <div class="sidebar-spacer"></div>
+
+    <div class="streak-card">
+      <div class="streak-top">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c3 3.5 5 5.9 5 9a5 5 0 0 1-10 0c0-3.1 2-5.5 5-9z"/></svg>
+        <span>连续学习</span>
+      </div>
+      <strong id="streak-days">0 <em>天</em></strong>
+      <div class="week-dots" id="week-dots"></div>
+    </div>
+
+    <button class="profile-mini" id="profile-mini" title="学习者">
+      <span class="avatar">学</span>
+      <span class="profile-meta"><b>学习者</b><small id="level-label">Lv.1 起步</small></span>
+      <svg class="dots" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18" cy="12" r="1.6"/></svg>
+    </button>
+  </aside>
+
+  <main class="content">
+    <header class="topbar">
+      <div>
+        <p class="eyebrow" id="today-label">TODAY</p>
+        <h1><span id="greeting">你好</span> <span class="wave" aria-hidden="true">✦</span></h1>
+      </div>
+      <div class="top-actions">
+        <button class="icon-button" id="open-export" title="导出单词" aria-haspopup="menu" aria-expanded="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4.5-4.5M12 15l-4.5-4.5M4 17v3h16v-3"/></svg>
+        </button>
+        <button class="icon-button" id="fx-toggle" title="开启/关闭动画">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v3m0 10v3M4 12h3m10 0h3M6.3 6.3l2.1 2.1m7.2 7.2 2.1 2.1m0-11.4-2.1 2.1m-7.2 7.2-2.1 2.1"/></svg>
+        </button>
+        <button class="icon-button bgm-toggle-btn" id="bgm-toggle-top" title="背景音乐：关" aria-label="背景音乐开关">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18.5V7l10-2.2V15"/><circle cx="6.7" cy="18.5" r="2.3"/><circle cx="16.7" cy="15" r="2.3"/></svg>
+        </button>
+        <button class="icon-button tv-toggle-btn" id="tv-toggle-top" title="横版/电视模式：关" aria-label="横版电视模式开关">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM9 21h6M12 17v4"/></svg>
+        </button>
+        <div class="export-menu" id="export-menu" role="menu" hidden>
+          <button role="menuitem" data-export="csv">导出 CSV<small>Excel 可直接打开</small></button>
+          <button role="menuitem" data-export="json">导出 JSON<small>完整存档备份</small></button>
+          <button role="menuitem" data-export="anki">导出 TXT<small>Anki / 欧路 可导入</small></button>
+        </div>
+      </div>
+    </header>
+
+    <!-- ===== 今日学习 ===== -->
+    <section class="view active" id="view-overview">
+      <div class="hero-row">
+        <div class="hero-copy">
+          <span class="pill green">今日计划</span>
+          <h2>保持节奏，<br /><span>每天进步一点点。</span></h2>
+          <p>待复习 <strong id="remaining-hero">0</strong> 个 · 今日计划 <strong id="plan-hero">0</strong> 个</p>
+          <button class="primary-button" id="start-session">
+            <span>一条龙 · 开始今日学习</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5-6 6 6-6 6"/></svg>
+          </button>
+          <button class="outline-button" id="story-group-btn" type="button" style="margin-top:10px;">
+            <span>🧪 故事验证组 · 5 个新词（先编故事再测）</span>
+          </button>
+          <p style="font-size:13px;opacity:.75;margin:6px 0 0;">验证周专用：account / acquire / act / action / active——每个词先写一句你自己的故事，复习时先无提示想，答错才看故事。</p>
+
+          <div class="daily-size" id="daily-size" role="group" aria-label="每日单词数">
+            <span class="daily-size-label">每日单词数</span>
+            <div class="size-chips" id="size-chips">
+              <button type="button" class="size-chip" data-size="10">10</button>
+              <button type="button" class="size-chip" data-size="20">20</button>
+              <button type="button" class="size-chip" data-size="30">30</button>
+              <button type="button" class="size-chip" data-size="50">50</button>
+            </div>
+            <label class="size-custom">
+              <input id="size-input" type="number" min="1" max="200" step="1" inputmode="numeric" aria-label="自定义每日单词数" />
+              <span>个 / 天</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="hero-art" aria-hidden="true">
+          <svg viewBox="0 0 420 260" class="hero-svg">
+            <defs>
+              <linearGradient id="gA" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="#6f75ea" stop-opacity=".16"/>
+                <stop offset="1" stop-color="#6f75ea" stop-opacity="0"/>
+              </linearGradient>
+              <linearGradient id="gB" x1="0" y1="1" x2="1" y2="0">
+                <stop offset="0" stop-color="#63d0b0" stop-opacity=".5"/>
+                <stop offset="1" stop-color="#63d0b0" stop-opacity=".05"/>
+              </linearGradient>
+            </defs>
+            <circle cx="250" cy="126" r="112" fill="url(#gA)"/>
+            <g class="hero-rings">
+              <ellipse cx="250" cy="126" rx="160" ry="62" fill="none" stroke="#d6d8f8" stroke-width="1.4" transform="rotate(-16 250 126)"/>
+              <ellipse cx="250" cy="126" rx="124" ry="46" fill="none" stroke="#c8cbf6" stroke-width="1.4" transform="rotate(-16 250 126)"/>
+              <ellipse cx="250" cy="126" rx="88" ry="31" fill="none" stroke="#b7bbf2" stroke-width="1.4" transform="rotate(-16 250 126)"/>
+            </g>
+            <g class="hero-letters">
+              <text x="72" y="92" class="hl hl-1">A</text>
+              <text x="360" y="86" class="hl hl-2">b</text>
+              <text x="120" y="196" class="hl hl-3">c</text>
+              <text x="336" y="196" class="hl hl-4">d</text>
+            </g>
+            <g class="hero-moon">
+              <circle cx="250" cy="126" r="44" fill="#fff" stroke="#e3e5fb" stroke-width="1.5"/>
+              <text x="250" y="120" text-anchor="middle" class="hero-word">word</text>
+              <text x="250" y="140" text-anchor="middle" class="hero-sub">words</text>
+            </g>
+            <circle cx="250" cy="126" r="44" fill="none" stroke="url(#gB)" stroke-width="2" class="hero-arc"/>
+            <g class="hero-tags">
+              <g class="ht ht-a"><rect x="26" y="140" width="62" height="26" rx="13"/><text x="57" y="157" text-anchor="middle">复习</text></g>
+              <g class="ht ht-b"><rect x="332" y="140" width="62" height="26" rx="13"/><text x="363" y="157" text-anchor="middle">掌握</text></g>
+              <g class="ht ht-c"><rect x="60" y="30" width="70" height="26" rx="13"/><text x="95" y="47" text-anchor="middle">坚持</text></g>
+            </g>
+            <circle class="orbit-dot" cx="250" cy="64" r="4.5"/>
+            <circle class="orbit-dot" cx="112" cy="150" r="3.5"/>
+            <circle class="orbit-dot" cx="392" cy="150" r="3.5"/>
+          </svg>
+        </div>
+      </div>
+
+      <section class="panel today-panel">
+        <div class="panel-heading">
+          <div><h3>今日词表</h3><p id="today-sub">今天练过的词会攒在这里，随时换种方式复习</p></div>
+          <span class="select-button" id="today-count">0 词</span>
+        </div>
+        <p class="sync-line" id="today-sync"></p>
+        <div class="today-actions">
+          <button class="next-mode" data-today-mode="card">🃏 闪卡</button>
+          <button class="next-mode" data-today-mode="choice">🔤 选择</button>
+          <button class="next-mode" data-today-mode="spell">⌨️ 拼写</button>
+          <button class="next-mode" data-today-mode="listen">🎧 听音</button>
+          <button class="result-dir" id="today-dir" type="button">英 → 中</button>
+          <button class="ghost-button" id="today-clear" type="button">清空今日</button>
+          <button class="ghost-button" id="sync-progress" type="button">同步进度</button>
+        </div>
+        <div class="deferred-list" id="deferred-list"></div>
+      </section>
+
+      <div class="section-heading">
+        <div><h3>学习概览</h3><p>记录每一次努力，看见自己的变化</p></div>
+        <button class="text-button" data-view-link="stats">查看完整数据
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7m0 0H9m8 0v8"/></svg>
+        </button>
+      </div>
+
+      <div class="metric-grid">
+        <article class="metric-card">
+          <div class="metric-icon teal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></div>
+          <div class="metric-label">今日正确率</div>
+          <div class="metric-value"><strong id="accuracy-value">0</strong><span>%</span></div>
+          <div class="metric-trend" id="accuracy-trend">今天还没有答题</div>
+          <div class="mini-bars" id="mini-bars"></div>
+        </article>
+
+        <article class="metric-card">
+          <div class="metric-icon violet"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg></div>
+          <div class="metric-label">学习时长</div>
+          <div class="metric-value"><strong id="duration-value">0</strong><span>分钟</span></div>
+          <div class="metric-trend" id="duration-trend">今日累计</div>
+          <div class="sparkline" id="sparkline"></div>
+        </article>
+
+        <article class="metric-card">
+          <div class="metric-icon amber"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.6 5.6 6.1.8-4.5 4.2 1.2 6-5.4-3-5.4 3 1.2-6L3.3 9.4l6.1-.8z"/></svg></div>
+          <div class="metric-label">已掌握词汇</div>
+          <div class="metric-value"><strong id="mastered-value">0</strong><span>个</span></div>
+          <div class="metric-trend" id="mastered-trend">0% 词库覆盖率</div>
+          <div class="progress-ring">
+            <svg viewBox="0 0 56 56" aria-hidden="true"><circle cx="28" cy="28" r="23"/><circle class="ring-fill" id="ring-fill" cx="28" cy="28" r="23"/></svg>
+            <b id="ring-label">0%</b>
+          </div>
+        </article>
+
+        <article class="metric-card">
+          <div class="metric-icon coral"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4"/></svg></div>
+          <div class="metric-label">待复习</div>
+          <div class="metric-value"><strong id="review-value">0</strong><span>个</span></div>
+          <div class="metric-trend" id="review-trend">按记忆曲线到期</div>
+          <div class="review-chips" id="review-chips"></div>
+        </article>
+      </div>
+
+      <div class="lower-grid">
+        <section class="panel plan-panel">
+          <div class="panel-heading">
+            <div><h3>今日学习计划</h3><p>按记忆曲线安排的最佳节奏</p></div>
+            <span class="progress-caption"><b id="plan-done">0</b> / <span id="plan-total">0</span></span>
+          </div>
+          <div class="plan-progress"><span id="plan-bar"></span></div>
+          <div class="plan-list">
+            <button class="plan-row" id="plan-flow">
+              <span class="plan-status">✦</span>
+              <span class="plan-text"><b>一条龙 · 闯关</b><small>6 关阶梯：认读 → 听音 → 拼写（P 级）→ 终检（R 级认读 / P 级造句）</small></span>
+              <strong id="plan-flow-count">0 词</strong>
+              <svg class="plan-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
+            </button>
+            <button class="plan-row" id="plan-new">
+              <span class="plan-status">✦</span>
+              <span class="plan-text"><b>新词学习</b><small>看中文拼英文，拼对才算过</small></span>
+              <strong id="plan-new-count">0 / 20</strong>
+              <svg class="plan-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
+            </button>
+            <button class="plan-row" id="plan-review">
+              <span class="plan-status hollow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4"/></svg></span>
+              <span class="plan-text"><b>智能复习</b><small>到期词直接默写验收</small></span>
+              <strong id="plan-review-count">0</strong>
+              <svg class="plan-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
+            </button>
+            <button class="plan-row" id="plan-wrong">
+              <span class="plan-status hollow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8v5m0 3.5v.5"/><circle cx="12" cy="12" r="9"/></svg></span>
+              <span class="plan-text"><b>错词攻克</b><small>只练反复出错的那几个</small></span>
+              <strong id="plan-wrong-count">0</strong>
+              <svg class="plan-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
+            </button>
+            <button class="plan-row" id="plan-listen">
+              <span class="plan-status hollow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h3l4 4V6l-4 4zM16 9a4 4 0 0 1 0 6"/></svg></span>
+              <span class="plan-text"><b>听力加餐</b><small>用耳朵记住单词</small></span>
+              <strong id="plan-listen-count">听力模式</strong>
+              <svg class="plan-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
+            </button>
+          </div>
+        </section>
+
+
+        <section class="panel ladder-panel" id="ladder-panel">
+          <div class="panel-heading">
+            <div><h3>今日闯关</h3><p>选关图：点哪关打哪关 · 批次进度跨天保留 · 终检关（R 级认读 / P 级造句）过才算学会 · R 级不要求拼写</p></div>
+            <span class="select-button" id="ladder-state">第 1 关</span>
+          </div>
+          <div class="ladder-stages" id="ladder-stages"></div>
+          <p class="ladder-note" id="ladder-note"></p>
+          <div class="reset-queue" id="reset-queue"></div>
+        </section>
+
+        <section class="panel playlist-card" id="playlist-card">
+          <div class="panel-heading">
+            <div><h3>歌单</h3><p>背词时顺手切歌 · 手柄 Home 播放/暂停，LT/RT 切歌</p></div>
+          </div>
+          <div class="pl-now">🎵 <span id="pl-name">Gymnopédie No.1</span><span class="pl-state" id="pl-state">已暂停</span></div>
+          <div class="pl-controls">
+            <button class="pl-btn" id="pl-prev" type="button">⏮ 上一首</button>
+            <button class="pl-btn" id="pl-toggle" type="button">▶ 播放</button>
+            <button class="pl-btn" id="pl-next" type="button">⏭ 下一首</button>
+          </div>
+        </section>
+        <section class="panel focus-panel">
+          <div class="panel-heading">
+            <div><h3>近 7 天学习量</h3><p>每天坚持，效果会更好</p></div>
+            <span class="select-button" id="focus-total">0 词</span>
+          </div>
+          <div class="focus-chart">
+            <div class="y-labels" id="focus-y"></div>
+            <div class="chart-area">
+              <div class="chart-grid"><i></i><i></i><i></i><i></i></div>
+              <div class="bar-chart" id="focus-bars"></div>
+              <div class="x-labels" id="focus-x"></div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <section class="panel words-panel">
+        <div class="panel-heading">
+          <div><h3>最近学习的单词</h3><p>继续上次的进度，记忆会更牢</p></div>
+          <button class="text-button" data-view-link="library">查看全部
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
+          </button>
+        </div>
+        <div class="word-table">
+          <div class="table-head"><span>单词</span><span>释义</span><span>掌握度</span><span>下次复习</span><span></span></div>
+          <div id="recent-rows"></div>
+        </div>
+        <p class="empty-hint" id="recent-empty" hidden>还没有学习记录。点「开始今日学习」，第一个单词就算开始了。</p>
+      </section>
+    </section>
+
+    <!-- ===== 我的词库 ===== -->
+    <section class="view" id="view-library">
+      <div class="view-title">
+        <div>
+          <span class="pill green">词库管理</span>
+          <h2>我的词库</h2>
+          <p>导入、整理和开始你的专属词库</p>
+        </div>
+        <button class="primary-button" id="open-import">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          <span>导入单词</span>
+        </button>
+      </div>
+
+      <div class="library-grid">
+        <article class="library-card featured">
+          <div class="library-card-top">
+            <span class="book-icon">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H19v16H5.5A1.5 1.5 0 0 1 4 18.5z"/></svg>
+            </span>
+            <span class="library-tag">当前词库</span>
+          </div>
+          <h3 id="lib-name">我的单词</h3>
+          <p id="lib-desc">你正在学习的词库</p>
+          <div class="library-meta">
+            <span id="lib-total">0 个词</span><span>·</span><span id="lib-pct">已掌握 0%</span>
+          </div>
+          <div class="library-progress"><span id="lib-bar"></span></div>
+          <button class="outline-button" id="lib-study">继续学习</button>
+        </article>
+
+        <article class="library-card">
+          <div class="library-card-top">
+            <span class="book-icon violet-book">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 8v8l8 5 8-5V8zM4 8l8 5 8-5M12 13v8"/></svg>
+            </span>
+            <span class="library-tag soft">间隔重复</span>
+          </div>
+          <h3>记忆曲线</h3>
+          <p>1 / 2 / 4 / 7 / 15 / 30 天自动排期</p>
+          <div class="library-meta"><span id="curve-total">0 个词</span><span>·</span><span id="curve-due">今日到期 0</span></div>
+          <div class="library-progress"><span id="curve-bar"></span></div>
+          <div class="curve-stack" id="curve-stack" aria-hidden="true">
+            <span id="curve-seg-new" class="curve-seg seg-new"></span><span id="curve-seg-learning" class="curve-seg seg-learning"></span><span id="curve-seg-due" class="curve-seg seg-due"></span><span id="curve-seg-mastered" class="curve-seg seg-mastered"></span>
+          </div>
+          <div class="curve-legend">
+            <span><i class="dot dot-new"></i><span id="curve-stage-new">0 新词</span></span>
+            <span><i class="dot dot-learning"></i><span id="curve-stage-learning">0 学习中</span></span>
+            <span><i class="dot dot-due"></i><span id="curve-stage-due">0 待复习</span></span>
+            <span><i class="dot dot-mastered"></i><span id="curve-stage-mastered">0 已掌握</span></span>
+          </div>
+          <button class="outline-button" id="curve-study">复习到期词</button>
+        </article>
+
+        <article class="library-card add-card" id="add-library" role="button" tabindex="0">
+          <div class="add-circle">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          </div>
+          <h3>创建新词库</h3>
+          <p>导入 CSV / TXT，或直接粘贴「单词, 释义」</p>
+        </article>
+      </div>
+
+      <div class="import-tip">
+        <span class="tip-icon">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.6 5.6 6.1.8-4.5 4.2 1.2 6-5.4-3-5.4 3 1.2-6L3.3 9.4l6.1-.8z"/></svg>
+        </span>
+        <div>
+          <b>小提示</b>
+          <p>「英译中 + 中译英」双向练习比单向记忆平均提升约 40%。按 <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd> 直接选择，<kbd>Enter</kbd> 确认，<kbd>Space</kbd> 朗读。</p>
+        </div>
+      </div>
+
+      <section class="panel words-panel">
+        <div class="panel-heading">
+          <div><h3>词库内容</h3><p id="word-table-sub">共 0 个单词</p></div>
+          <div class="table-tools">
+            <input id="word-search" type="search" placeholder="搜索单词或释义…" autocomplete="off" />
+            <button class="ghost-button" id="show-wrong">只看错词</button>
+            <button class="ghost-button" id="reset-progress">重置进度</button>
+            <button class="ghost-button danger" id="clear-all">清空词库</button>
+          </div>
+        </div>
+        <div class="selection-bar" id="selection-bar">
+          <span id="selected-count">已选 0 个单词</span>
+          <button class="ghost-button" id="select-visible-button" type="button">全选当前结果</button>
+          <button class="ghost-button danger" id="delete-selected" type="button">删除所选</button>
+          <button class="ghost-button" id="clear-selection" type="button" hidden>取消选择</button>
+        </div>
+        <div class="word-table">
+          <div class="table-head library-table-head">
+            <input id="select-visible" class="word-select" type="checkbox" aria-label="选择当前筛选结果中的全部单词" title="选择当前筛选结果中的全部单词" />
+            <span>单词</span><span>释义</span><span>掌握度</span><span>下次复习</span><span>操作</span>
+          </div>
+          <div id="word-rows"></div>
+        </div>
+        <p class="empty-hint" id="word-empty" hidden>没有匹配的单词。</p>
+      </section>
+    </section>
+
+    <!-- ===== 学习数据 ===== -->
+    <!-- ===== 今日词表（独立页） ===== -->
+    <section class="view" id="view-today">
+      <div class="view-title">
+        <div>
+          <span class="pill green">今日复习</span>
+          <h2>今日词表</h2>
+          <p>今天练过的词，挑一种方式重刷；数据照样记</p>
+        </div>
+        <span class="select-button large" id="today-page-count">0 词</span>
+      </div>
+
+      <section class="panel">
+        <div class="today-actions">
+          <button class="next-mode" data-today-mode="card">🃏 闪卡</button>
+          <button class="next-mode" data-today-mode="choice">🔤 选择</button>
+          <button class="next-mode" data-today-mode="spell">⌨️ 拼写</button>
+          <button class="next-mode" data-today-mode="listen">🎧 听音</button>
+          <button class="result-dir" id="today-dir-page" type="button">英 → 中</button>
+          <button class="ghost-button" id="today-clear-page" type="button">清空今日</button>
+        </div>
+        <p class="sync-line" id="today-page-sync"></p>
+        <div class="today-list" id="today-rows"></div>
+        <p class="empty-hint" id="today-empty" hidden>今天还没练词，去「今日学习」练一轮。</p>
+      </section>
+    </section>
+
+    <section class="view" id="view-stats">
+      <div class="view-title">
+        <div>
+          <span class="pill violet-pill">学习数据</span>
+          <h2>你的成长轨迹</h2>
+          <p>数据会告诉你，努力正在发生</p>
+        </div>
+        <span class="select-button large" id="stats-range">最近 30 天</span>
+      </div>
+
+      <div class="stats-summary">
+        <article><span>累计答题</span><strong id="s-total">0 <small>题</small></strong><em id="s-total-note">正确 0 题</em></article>
+        <article><span>累计词汇</span><strong id="s-words">0 <small>个</small></strong><em id="s-words-note">已掌握 0 个</em></article>
+        <article><span>平均正确率</span><strong id="s-acc">0<small>%</small></strong><em id="s-acc-note">继续加油</em></article>
+        <article><span>最长连续</span><strong id="s-streak">0 <small>天</small></strong><em>保持记录</em></article>
+      </div>
+
+      <section class="panel big-chart-panel">
+        <div class="panel-heading">
+          <div><h3>正确率变化</h3><p>最近 14 天的答题表现</p></div>
+          <div class="legend">
+            <span><i class="legend-dot purple"></i>正确率</span>
+            <span><i class="legend-dot gray"></i>目标 90%</span>
+          </div>
+        </div>
+        <div class="big-chart">
+          <div class="big-y"><span>100%</span><span>75%</span><span>50%</span><span>25%</span><span>0%</span></div>
+          <div class="big-plot">
+            <div class="big-grid"><i></i><i></i><i></i><i></i><i></i></div>
+            <svg id="acc-svg" viewBox="0 0 720 270" preserveAspectRatio="none" aria-hidden="true">
+              <defs>
+                <linearGradient id="accFill" x1="0" x2="0" y1="0" y2="1">
+                  <stop offset="0" stop-color="#6f75ea" stop-opacity=".2"/>
+                  <stop offset="1" stop-color="#6f75ea" stop-opacity="0"/>
+                </linearGradient>
+              </defs>
+              <path id="acc-area" d="" fill="url(#accFill)"/>
+              <path id="acc-line" d="" fill="none" stroke="#6f75ea" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M0,40 L720,40" fill="none" stroke="#c9ccdb" stroke-dasharray="7 8" stroke-width="2"/>
+              <g id="acc-dots"></g>
+            </svg>
+            <div class="big-x" id="acc-x"></div>
+          </div>
+        </div>
+      </section>
+
+      <div class="lower-grid">
+        <section class="panel">
+          <div class="panel-heading"><div><h3>阶段分布</h3><p>每个单词当前停在哪一层</p></div></div>
+          <div class="stage-bars" id="stage-bars"></div>
+        </section>
+        <section class="panel">
+          <div class="panel-heading"><div><h3>学习建议</h3><p>由当前数据自动生成</p></div></div>
+          <ul class="advice-list" id="advice-list"></ul>
+        </section>
+      </div>
+
+      <section class="panel" id="v56-stats">
+        <div class="panel-heading"><div><h3>两级标准 · v56</h3><p>R 级只认不拼 · P 级拼写 + 造句 · 方向通过率看英→中 / 中→英</p></div></div>
+        <div class="stats-summary">
+          <article><span>R 级通过率</span><strong id="s56-r-pass">—</strong><em>已学 R 级词中终检认读过关的比例</em></article>
+          <article><span>P 级通过率</span><strong id="s56-p-pass">—</strong><em>已学 P 级词中终检造句过关的比例</em></article>
+          <article><span>英 → 中</span><strong id="s56-dir-en2zh">—</strong><em>认读方向通过率</em></article>
+          <article><span>中 → 英</span><strong id="s56-dir-zh2en">—</strong><em>回忆方向通过率</em></article>
+          <article><span>每词成本</span><strong id="s56-cost">—</strong><em>累计分钟 ÷ 已学词数（含升级前旧方法数据）</em></article>
+          <article><span>每词题数</span><strong id="s56-qpw">—</strong><em>累计题数 ÷ 已学词数（含升级前旧方法数据）</em></article>
+          <article><span>重置队列</span><strong id="s56-reset">—</strong><em>卡住的词（每天最多单练 5 个）</em></article>
+          <article><span>锚点未回测</span><strong id="s56-anchor">—</strong><em>有锚点但从未无提示回测的词（目标 0）；保存锚点自动排 +3 天回测</em></article>
+          <article><span>新词净流入</span><strong id="s56-inflow">—</strong><em>每天新学词数（近 7 天平均）</em></article>
+        </div>
+        <div class="panel-heading" style="margin-top:14px;"><div><h3>最慢的词</h3><p>犹豫 ≥15 秒的词（服务器按答题毫秒聚合）</p></div></div>
+        <ul class="advice-list" id="s56-slowest"></ul>
+      </section>
+    </section>
+  </main>
+</div>
+
+<!-- ===== 学习浮层 ===== -->
+<div class="study-overlay" id="study-overlay" aria-hidden="true" role="dialog" aria-modal="true" aria-label="学习卡片">
+  <div class="study-inner">
+    <div class="study-top">
+      <button class="back-button" id="close-study">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m6-6-6 6 6 6"/></svg>
+        <span>返回首页</span>
+      </button>
+      <div class="study-progress"><span id="study-progress-bar"></span></div>
+      <span class="study-counter">第 <b id="study-pos">0</b>/<span id="study-pos-total">1</span> 个词 · 已过关 <b id="study-cleared">0</b> 个</span>
+      <span class="study-score" id="study-score">本组答对 0 · 答错 0</span>
+    </div>
+
+    <div class="study-stats3" id="study-stats3" aria-label="学习进度">
+      <span>第一遍对 <b id="stat-first">0/1</b></span><span class="stat-sep">·</span>
+      <span>第二遍过关 <b id="stat-second">0/1</b></span><span class="stat-sep">·</span>
+      <span>到期剩余 <b id="stat-today">0</b></span><span class="stat-sep">·</span>
+      <span>阶段 <b id="stat-stage">0/7</b></span>
+    </div>
+
+    <div class="study-modes" aria-label="练习工具">
+      <button class="dir-chip" id="pad-toggle" title="手柄模式：十字键选，A 确认，B 返回，X 不会，Y 朗读">🎮 手柄：关</button>
+      <button class="dir-chip tv-toggle-btn" id="tv-toggle-study" type="button" title="横版/电视模式：宽屏大字，投到电视上更舒服">📺 横版：关</button>
+      <button class="dir-chip bgm-toggle-btn" id="bgm-toggle-study" type="button" title="背景音乐开关">🎵 音乐：关</button>
+    </div>
+
+    <div class="study-card" id="study-card-body">
+      <div class="study-word-wrap">
+        <button class="big-sound" id="big-sound" title="朗读 (Space)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h3l4 4V6l-4 4zM16.5 9a4 4 0 0 1 0 6M19 6.5a7.5 7.5 0 0 1 0 11"/></svg>
+        </button>
+        <h2 id="study-word">—</h2>
+        <span id="streak-dots" class="streak-dots" hidden></span>
+        <p id="study-phonetic"></p>
+        <p class="study-hint" id="study-prompt"></p>
+      </div>
+
+      <div class="answer-area" id="answer-area"></div>
+      <div class="study-assist">
+        <button class="dont-know" id="dont-know" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.2 9.2a2.9 2.9 0 1 1 4 2.7c-.8.4-1.2 1.1-1.2 2M12 17.2v.01"/></svg>
+          <span>不会，直接看答案</span>
+          <em>按 0</em>
+        </button>
+      </div>
+      <div class="study-feedback" id="study-feedback" role="status" aria-live="polite"></div>
+      <div id="post-answer-v72" style="max-width:640px;margin:8px auto 0;text-align:center"></div>
+
+      <div class="study-hint-bottom" id="study-hint"></div>
+      <div class="study-rule" id="study-rule" hidden style="color:#a7adba;font-size:11px;line-height:1.7;margin-top:6px;"></div>
+    </div>
+
+    <div class="study-result" id="study-result" hidden>
+      <div class="result-badge" id="result-badge">✦</div>
+      <h2 id="result-title">本轮完成</h2>
+      <div class="result-grid">
+        <div><strong id="res-count">0</strong><span>个单词</span></div>
+        <div><strong id="res-accuracy">0%</strong><span>正确率</span></div>
+        <div><strong id="res-time">0s</strong><span>用时</span></div>
+      </div>
+      <div class="result-wordlist" id="result-wordlist" hidden>
+        <p class="result-wordlist-title">本批对错</p>
+        <div id="result-wordlist-rows"></div>
+        <button class="primary-button" id="res-wrong-only" type="button" hidden>只重练错词</button>
+      </div>
+      <div class="result-actions">
+        <button class="primary-button" id="res-next-stage" type="button" hidden>下一关 →</button>
+        <button class="primary-button" id="res-again">再练一轮</button>
+        <button class="outline-button" id="res-stage-map" type="button" hidden>回关卡图</button>
+        <button class="outline-button" id="res-later">稍后练</button>
+        <button class="outline-button" id="res-home">返回首页</button>
+      </div>
+
+      <div class="result-next">
+        <p class="result-next-title">同一批词，换个练法</p>
+        <div class="result-next-modes">
+          <button class="next-mode" data-mode="card">🃏 闪卡</button>
+          <button class="next-mode" data-mode="choice">🔤 选择</button>
+          <button class="next-mode" data-mode="spell">⌨️ 拼写</button>
+          <button class="next-mode" data-mode="listen">🎧 听音</button>
+        </div>
+        <button class="result-dir" id="result-dir" type="button">英 → 中</button>
+        <p class="result-next-tip" id="result-next-tip"></p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== 导入弹窗 ===== -->
+<div class="modal-backdrop" id="import-modal" aria-hidden="true">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="import-title">
+    <button class="close-modal" data-close-modal aria-label="关闭">×</button>
+    <span class="pill green">导入词库</span>
+    <h2 id="import-title">创建你的专属词库</h2>
+    <p>每行一个单词，用逗号、Tab 或竖线分隔「单词, 释义」。第三列可选音标。</p>
+
+    <label class="drop-zone" id="drop-zone">
+      <input id="file-input" type="file" accept=".csv,.txt,.tsv,text/plain" />
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0 4 4m-4-4L8 8M4 16v3h16v-3"/></svg>
+      <b>点击选择，或把文件拖到这里</b>
+      <small>支持 .csv / .txt / .tsv</small>
+    </label>
+
+    <textarea id="word-input" spellcheck="false" placeholder="serendipity, 意外发现珍奇事物的运气, /ˌserənˈdɪpəti/&#10;resilient, 有韧性的；能复原的&#10;subtle | 微妙的；不易察觉的"></textarea>
+
+    <div class="import-preview" id="import-preview" hidden>
+      <span class="preview-count" id="preview-count"></span>
+      <div class="preview-list" id="preview-list"></div>
+    </div>
+
+    <div class="modal-row">
+      <small class="modal-note">数据只保存在当前浏览器</small>
+      <button class="primary-button" id="import-submit">导入并开始</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== 修改单词弹窗 ===== -->
+<div class="modal-backdrop" id="edit-word-modal" aria-hidden="true">
+  <div class="modal edit-word-modal" role="dialog" aria-modal="true" aria-labelledby="edit-word-title">
+    <button class="close-modal" id="close-edit-word" type="button" aria-label="关闭">×</button>
+    <span class="pill violet-pill">词库管理</span>
+    <h2 id="edit-word-title">修改单词</h2>
+    <p>修改单词、释义或音标；已有学习进度会保留。</p>
+    <form id="edit-word-form" class="edit-word-form">
+      <label class="word-edit-field">
+        <span>单词</span>
+        <input id="edit-word-en" type="text" required autocomplete="off" />
+      </label>
+      <label class="word-edit-field">
+        <span>释义</span>
+        <input id="edit-word-zh" type="text" required autocomplete="off" />
+      </label>
+      <label class="word-edit-field">
+        <span>音标（可选）</span>
+        <input id="edit-word-phonetic" type="text" autocomplete="off" />
+      </label>
+      <div class="modal-row">
+        <small class="modal-note">保存后保留该词的学习进度</small>
+        <button class="primary-button" type="submit">保存修改</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="words-data.js?v=1"></script>
+<script src="app.js?v=73-stage2r"></script>
+<script>
+/* PWA：注册 service worker（v29）；失败静默，绝不影响背词。
+   2026-12-08 恢复 2026-12-05 的 controllerchange 修复（12-07 部署时被旧
+   构建覆盖丢失）：新 SW 接管已打开的页面时自动刷新一次，用户不再被卡在
+   旧版壳上；首次注册（此前无 controller）不触发，防重复标志防循环刷新。 */
+try {
+  if ('serviceWorker' in navigator) {
+    var _hadController = !!navigator.serviceWorker.controller;
+    var _swReloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', function () {
+      if (!_hadController || _swReloaded) return;
+      _swReloaded = true;
+      location.reload();
+    });
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('/words/sw.js', { scope: '/words/' }).catch(function () {});
+    });
+  }
+} catch (e) {}
+</script>
+<script>
+/* 背景音乐（独立模块）：默认关；开关记 localStorage('words-bgm-on')；三首依次播放、整单循环。
+   曲目：Kevin MacLeod (incompetech.com) — Gymnopedie No 1 / Enchanted Journey /
+   Meditation Impromptu 01，授权 CC BY 4.0，文件自托管于 bgm/ 目录。
+   v28：暴露 window.WordsBGM（toggle/next/prev）供手柄与歌单卡调用。 */
+(function () {
+  var TRACKS = ['bgm/bgm-2-gymnopedie.mp3', 'bgm/bgm-3-journey.mp3', 'bgm/bgm-1-meditation.mp3'];
+  var NAMES = ['Gymnopédie No.1', 'Enchanted Journey', 'Meditation Impromptu'];
+  var KEY = 'words-bgm-on';
+  var audio = new Audio();
+  audio.preload = 'auto';
+  audio.volume = 0.65;
+  var idx = 0;
+  var on = false;
+  try { on = localStorage.getItem(KEY) === '1'; } catch (e) {}
+  function load(i) { audio.src = TRACKS[i]; }
+  load(0);
+  function paint() {
+    document.querySelectorAll('.bgm-toggle-btn').forEach(function (b) {
+      if (b.id === 'bgm-toggle-study') b.textContent = on ? '🎵 音乐：开' : '🎵 音乐：关';
+      b.style.opacity = on ? '1' : '.55';
+      b.title = on ? '背景音乐：开（点击关闭）' : '背景音乐：关（点击开启）';
+    });
+    var nm = document.getElementById('pl-name');
+    if (nm) nm.textContent = NAMES[idx];
+    var st = document.getElementById('pl-state');
+    if (st) st.textContent = on ? '播放中' : '已暂停';
+    var tg = document.getElementById('pl-toggle');
+    if (tg) tg.textContent = on ? '⏸ 暂停' : '▶ 播放';
+  }
+  function setOn(next) {
+    on = next;
+    try { localStorage.setItem(KEY, on ? '1' : '0'); } catch (e) {}
+    paint();
+    if (on) audio.play().catch(function () {});
+    else audio.pause();
+  }
+  function jump(step) {
+    idx = (idx + step + TRACKS.length) % TRACKS.length;
+    load(idx);
+    paint();
+    if (on) audio.play().catch(function () {});
+  }
+  audio.addEventListener('ended', function () { jump(1); });
+  document.querySelectorAll('.bgm-toggle-btn').forEach(function (b) {
+    b.addEventListener('click', function () { setOn(!on); });
+  });
+  var pv = document.getElementById('pl-prev');
+  if (pv) pv.addEventListener('click', function () { jump(-1); });
+  var nx = document.getElementById('pl-next');
+  if (nx) nx.addEventListener('click', function () { jump(1); });
+  var tg = document.getElementById('pl-toggle');
+  if (tg) tg.addEventListener('click', function () { setOn(!on); });
+  window.WordsBGM = {
+    toggle: function () { setOn(!on); },
+    next: function () { jump(1); },
+    prev: function () { jump(-1); },
+    isOn: function () { return on; },
+    track: function () { return NAMES[idx]; }
+  };
+  paint();
+  if (on) {
+    var kick = function () {
+      if (on && audio.paused) audio.play().catch(function () {});
+      document.removeEventListener('pointerdown', kick);
+      document.removeEventListener('keydown', kick);
+    };
+    document.addEventListener('pointerdown', kick);
+    document.addEventListener('keydown', kick);
+  }
+})();
+</script>
+<script>
+/* 横版/电视模式（v44 独立模块）：body.tv 宽屏大字布局（styles.css 末尾 body.tv 段）；
+   开关记 localStorage('words-tv-mode')；开启时尝试全屏 + 锁定横屏，
+   投屏/电视浏览器不支持则静默跳过，绝不影响背词。 */
+(function () {
+  var KEY = 'words-tv-mode';
+  var on = false;
+  try { on = localStorage.getItem(KEY) === '1'; } catch (e) {}
+  function paint() {
+    document.querySelectorAll('.tv-toggle-btn').forEach(function (b) {
+      if (b.id === 'tv-toggle-study') b.textContent = on ? '📺 横版：开' : '📺 横版：关';
+      b.style.opacity = on ? '1' : '.55';
+      b.title = on ? '横版/电视模式：开（点击关闭）' : '横版/电视模式：关（点击开启）';
+    });
+  }
+  function apply() {
+    document.body.classList.toggle('tv', on);
+    paint();
+  }
+  function setOn(next) {
+    on = next;
+    try { localStorage.setItem(KEY, on ? '1' : '0'); } catch (e) {}
+    apply();
+    if (on) {
+      try {
+        var p = document.documentElement.requestFullscreen && document.documentElement.requestFullscreen();
+        if (p && p.then) p.then(function () {
+          try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(function () {}); } catch (e) {}
+        }).catch(function () {});
+      } catch (e) {}
+    } else {
+      try { if (document.fullscreenElement) document.exitFullscreen().catch(function () {}); } catch (e) {}
+    }
+  }
+  document.querySelectorAll('.tv-toggle-btn').forEach(function (b) {
+    b.addEventListener('click', function () { setOn(!on); });
+  });
+  apply();
+})();
+</script>
+<script>
+/* 游戏闯关风装饰 JS（v59）：只做视觉反馈，不碰答题判定/保存/API。
+   答对选项出现时飘 +XP；结算页出现时撒一轮 confetti-lite。全部 pointer-events:none。 */
+(function () {
+  try {
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    var COLORS = ['#536dfe', '#8965e9', '#35c995', '#ffc857', '#f16d76'];
+    function xpFloat(el) {
+      var r = el.getBoundingClientRect();
+      var d = document.createElement('div');
+      d.className = 'game-xp-float'; d.textContent = '+XP';
+      d.style.left = (r.left + r.width / 2 - 18) + 'px';
+      d.style.top = (r.top - 8) + 'px';
+      document.body.appendChild(d);
+      setTimeout(function () { d.remove(); }, 950);
+    }
+    function confetti() {
+      for (var i = 0; i < 36; i++) {
+        var d = document.createElement('div');
+        d.className = 'game-confetti-piece';
+        var sz = 6 + Math.random() * 7;
+        d.style.left = (Math.random() * 100) + 'vw';
+        d.style.width = sz + 'px'; d.style.height = (sz * 0.45) + 'px';
+        d.style.background = COLORS[i % COLORS.length];
+        d.style.animationDuration = (1.6 + Math.random() * 1.6) + 's';
+        d.style.animationDelay = (Math.random() * 0.35) + 's';
+        document.body.appendChild(d);
+        (function (el) { setTimeout(function () { el.remove(); }, 3800); })(d);
+      }
+    }
+    var seenRight = new WeakSet();
+    var lastClicked = null;
+    document.addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('.choice-btn') : null;
+      if (b) lastClicked = b;
+    }, true);
+    var resultWasHidden = true;
+    var mo = new MutationObserver(function () {
+      document.querySelectorAll('.choice-btn.right').forEach(function (el) {
+        if (!seenRight.has(el)) { seenRight.add(el); if (el === lastClicked) xpFloat(el); }
+      });
+      var res = document.querySelector('.study-result');
+      var hidden = !res || res.hidden || getComputedStyle(res).display === 'none';
+      if (resultWasHidden && !hidden) confetti();
+      resultWasHidden = hidden;
+    });
+    mo.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class', 'hidden', 'style'] });
+  } catch (e) {}
+})();
+</script>
+<div id="build-badge" style="position:fixed;right:8px;bottom:8px;font-size:12px;opacity:.55;z-index:9999">build v73 · 3852词</div></body>
+</html>

@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>管理员登录 · 词间背词</title>
+<style>
+  body { font-family: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background:#f4f6fb; color:#17203a; display:flex; align-items:center; justify-content:center; min-height:100vh; margin:0; }
+  .card { background:#fff; border-radius:18px; box-shadow:0 18px 50px rgba(10,15,40,.12); padding:28px; width:min(92vw, 360px); }
+  h1 { font-size:20px; margin:0 0 6px; }
+  p { color:#5b6b8c; font-size:14px; margin:0 0 18px; line-height:1.6; }
+  input { width:100%; box-sizing:border-box; padding:12px 14px; font-size:16px; border:1px solid #d6dbe8; border-radius:12px; margin-bottom:12px; }
+  button { width:100%; padding:12px; font-size:16px; border:0; border-radius:999px; background:#6b71ee; color:#fff; cursor:pointer; }
+  button:disabled { opacity:.55; cursor:wait; }
+  .msg { min-height:22px; font-size:14px; margin-top:12px; }
+  .err { color:#b3261e; } .ok { color:#205c1e; }
+  a { color:#6b71ee; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>管理员登录</h1>
+  <p>本部署开启了登录关卡（REQUIRE_LOGIN）。登录后，背词页才能把进度同步到本后端。未开启关卡的部署不需要此页。</p>
+  <form id="f">
+    <input id="pw" type="password" placeholder="管理员密码" autocomplete="current-password" required>
+    <button id="btn" type="submit">登录</button>
+  </form>
+  <div class="msg" id="msg"></div>
+  <p style="margin-top:16px"><a href="/words/">← 返回背词</a></p>
+</div>
+<script>
+  var f = document.getElementById('f'), pw = document.getElementById('pw'),
+      btn = document.getElementById('btn'), msg = document.getElementById('msg');
+  function show(text, ok) { msg.textContent = text; msg.className = 'msg ' + (ok ? 'ok' : 'err'); }
+  // 已登录就直接提示
+  fetch('/api/admin/me', { credentials: 'same-origin', cache: 'no-store' }).then(function (r) {
+    if (r.ok) show('当前已登录，可直接返回背词页。', true);
+  }).catch(function () {});
+  f.addEventListener('submit', function (e) {
+    e.preventDefault();
+    btn.disabled = true;
+    show('登录中…', true);
+    fetch('/api/admin/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({ password: pw.value })
+    }).then(function (r) {
+      return r.json().then(function (j) { return { status: r.status, j: j }; });
+    }).then(function (x) {
+      btn.disabled = false;
+      if (x.status === 200 && x.j && x.j.ok) {
+        show('登录成功，正在跳转…', true);
+        setTimeout(function () { location.href = '/words/'; }, 500);
+      } else {
+        show((x.j && x.j.error) || ('登录失败（HTTP ' + x.status + '）'), false);
+      }
+    }).catch(function () {
+      btn.disabled = false;
+      show('网络错误，请稍后重试', false);
+    });
+  });
+</script>
+</body>
+</html>
